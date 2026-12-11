@@ -261,6 +261,12 @@ final class AppLibraryModel: ObservableObject {
         var next = store.snapshot; next.selectedNode = node; next.autoSelect = autoSelect
         try validate(next); try commit(next)
     }
+    /// Remembers the core's current automatic choice so the next session starts on it.
+    func recordAutoChoice(_ name: String) throws {
+        guard store.snapshot.autoSelect.enabled, store.snapshot.autoSelect.lastChoice != name else { return }
+        var next = store.snapshot; next.autoSelect.lastChoice = name
+        try validate(next); try commit(next)
+    }
     func setAutoSelect(_ settings: AutoSelectSettings) throws {
         var next = store.snapshot; next.autoSelect = settings
         try validate(next); try commit(next)
