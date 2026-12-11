@@ -539,8 +539,12 @@ extension UserDefaults: AppPreferenceStorage {}
     }
     private(set) var launchedInBackground = false
     func bringWindowForward() {
+        // macOS may refuse to activate an LSUIElement app that LaunchServices started without
+        // activation, so also order the window above other apps; clicking it then activates it.
         NSApp.activate()
-        NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible })?.makeKeyAndOrderFront(nil)
+        guard let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }) else { return }
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
     }
     func applicationDidBecomeActive(_ notification: Notification) { model.refreshLoginStatus() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
