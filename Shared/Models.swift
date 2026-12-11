@@ -191,16 +191,21 @@ public struct AutoSelectSettings: Codable, Sendable, Equatable {
     public var candidateCount: Int
     /// Seconds between latency checks; the core may also check after connection failures.
     public var interval: Int
+    /// The candidate the core chose last. A fresh url-test group has no measurements and uses its
+    /// first member until checks finish, so this node is listed first (only reordering, never added).
+    public var lastChoice: String?
 
-    public init(enabled: Bool = false, candidateCount: Int = 5, interval: Int = 120) {
+    public init(enabled: Bool = false, candidateCount: Int = 5, interval: Int = 120, lastChoice: String? = nil) {
         self.enabled = enabled; self.candidateCount = candidateCount; self.interval = interval
+        self.lastChoice = lastChoice
     }
-    private enum CodingKeys: String, CodingKey { case enabled, candidateCount, interval }
+    private enum CodingKeys: String, CodingKey { case enabled, candidateCount, interval, lastChoice }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
                   candidateCount: try c.decodeIfPresent(Int.self, forKey: .candidateCount) ?? 5,
-                  interval: try c.decodeIfPresent(Int.self, forKey: .interval) ?? 120)
+                  interval: try c.decodeIfPresent(Int.self, forKey: .interval) ?? 120,
+                  lastChoice: try c.decodeIfPresent(String.self, forKey: .lastChoice))
     }
 }
 

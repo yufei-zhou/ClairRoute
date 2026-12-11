@@ -302,6 +302,8 @@ extension UserDefaults: AppPreferenceStorage {}
         let proxy = groups.first(where: { $0.name == "PROXY" })?.selected
         autoSelectedNode = proxy == ConfigurationBuilder.autoPolicy
             ? groups.first(where: { $0.name == ConfigurationBuilder.autoPolicy })?.selected : nil
+        if let chosen = autoSelectedNode,
+           groups.first(where: { $0.name == chosen })?.alive != false { try? library.recordAutoChoice(chosen) }
         // Show the core's own measurements for the candidates; a running manual test keeps its label.
         for name in library.autoSelectCandidates where delays[name] != "测量中" {
             guard let snapshot = groups.first(where: { $0.name == name }), let delay = snapshot.delay else { continue }
