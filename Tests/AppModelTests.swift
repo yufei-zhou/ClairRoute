@@ -305,6 +305,10 @@ private actor RotatingSubscription: SubscriptionFetching {
     await measured.model.setAutoSelect(AutoSelectSettings(enabled: true, candidateCount: 2))
     try check(measured.model.autoSelectedNode == "Node B" && measured.model.delays["Node A"] == "不可用"
               && measured.model.delays["Node B"] == "87 ms", "the core's own candidate measurements appear in the node list")
+    let nextProfile = try measured.library.runtimeProfile(mode: .rule)
+    try check(measured.library.autoSelect.lastChoice == "Node B"
+              && ConfigurationBuilder.autoSelectCandidates(nextProfile) == ["Node B", "Node A"],
+              "the next session lists the core's last automatic choice first")
 
     let direct = try ModelFixture(directory: directory.appendingPathComponent("direct-selection"))
     await direct.markRunning()

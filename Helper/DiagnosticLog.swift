@@ -53,7 +53,7 @@ enum DiagnosticLog {
         _ = unlinkat(dir, name + ".1", 0)
         let copy = openat(dir, name + ".1", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o640)
         if copy >= 0 {
-            _ = fchown(copy, 0, adminGroup)
+            _ = fchown(copy, 0, adminGroup); _ = fchmod(copy, 0o640)
             var buffer = [UInt8](repeating: 0, count: 65_536)
             while true {
                 let count = buffer.withUnsafeMutableBytes { read(source, $0.baseAddress, $0.count) }

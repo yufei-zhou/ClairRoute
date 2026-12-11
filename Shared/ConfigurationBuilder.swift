@@ -29,8 +29,12 @@ public enum ConfigurationBuilder {
     /// Empty when automatic selection is off.
     public static func autoSelectCandidates(_ profile: RuntimeProfile) -> [String] {
         guard profile.autoSelect.enabled else { return [] }
-        return autoSelectCandidates(names: profile.nodes.map(\.name), sources: profile.nodes.map(\.sourceID),
-                                    selected: profile.selectedNode, count: profile.autoSelect.candidateCount)
+        var candidates = autoSelectCandidates(names: profile.nodes.map(\.name), sources: profile.nodes.map(\.sourceID),
+                                              selected: profile.selectedNode, count: profile.autoSelect.candidateCount)
+        if let last = profile.autoSelect.lastChoice, let index = candidates.firstIndex(of: last), index > 0 {
+            candidates.insert(candidates.remove(at: index), at: 0)
+        }
+        return candidates
     }
     public static func orderedRules(_ rules: [RoutingRule]) -> [RoutingRule] {
         rules.filter { $0.sourceID == nil } + rules.filter { $0.sourceID != nil }
