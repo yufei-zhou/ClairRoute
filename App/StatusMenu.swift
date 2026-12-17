@@ -42,16 +42,18 @@ enum StatusIcon: CaseIterable {
                 return true
             }
             let ring = NSBezierPath()
-            // The node sits in the ring's opening, so the glyph is centred and symmetric.
-            let center = NSPoint(x: 8.8, y: 9)
-            ring.appendArc(withCenter: center, radius: 4.1, startAngle: 59, endAngle: -59, clockwise: false)
+            // The node sits in the ring's opening and completes the circle, as in the app icon
+            // (Scripts/render-icon.swift): opening 114 degrees wide, centred 35 degrees up.
+            let center = NSPoint(x: 9, y: 9), reach: CGFloat = 4.2, axis: CGFloat = 35, opening: CGFloat = 114
+            ring.appendArc(withCenter: center, radius: reach, startAngle: axis + opening / 2, endAngle: axis - opening / 2, clockwise: false)
             ring.lineWidth = self == .off ? 1.6 : 2.1
             ring.lineCapStyle = .round
             ring.stroke()
             // A faint node keeps the glyph in place while switching.
             if self == .working { NSColor.black.withAlphaComponent(0.45).set() }
-            let radius: CGFloat = self == .off ? 1.25 : 1.45
-            NSBezierPath(ovalIn: NSRect(x: center.x + 4.1 - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)).fill()
+            let radius: CGFloat = self == .off ? 1.3 : 1.5
+            let node = NSPoint(x: center.x + reach * cos(axis * .pi / 180), y: center.y + reach * sin(axis * .pi / 180))
+            NSBezierPath(ovalIn: NSRect(x: node.x - radius, y: node.y - radius, width: 2 * radius, height: 2 * radius)).fill()
             return true
         }
         image.isTemplate = true

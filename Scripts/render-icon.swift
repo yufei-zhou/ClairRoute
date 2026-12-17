@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 
 // Usage: swift Scripts/render-icon.swift <project root>
-// Draws the app icon (an open white ring and the node past its gap, on a blue gradient)
+// Draws the app icon (an open white ring whose opening holds a node, completing the circle, on a blue gradient)
 // at every native size, then packs Resources/AppIcon.icns. No GUI or network is used.
 let root = URL(fileURLWithPath: CommandLine.arguments[1])
 let iconset = root.appendingPathComponent(".build/icon/AppIcon.iconset")
@@ -54,9 +54,15 @@ func render(_ pixels: Int) -> Data {
     context.drawRadialGradient(sheen, startCenter: CGPoint(x: 512, y: 120), startRadius: 0,
                                endCenter: CGPoint(x: 512, y: 120), endRadius: 620, options: [])
     let ring = CGMutablePath()
-    ring.addArc(center: CGPoint(x: 490, y: 540), radius: 210, startAngle: -.pi * 0.28, endAngle: .pi * 0.28, clockwise: true)
-    fillGlyph(context, ring.copy(strokingWithWidth: 110, lineCap: .round, lineJoin: .round, miterLimit: 10))
-    fillGlyph(context, CGPath(ellipseIn: CGRect(x: 676, y: 262, width: 120, height: 120), transform: nil))
+    // Same proportions as the menu bar icon in App/StatusMenu.swift; y grows downwards here.
+    let center = CGPoint(x: 512, y: 512), reach = 216.0, axis = -35.0 * .pi / 180, half = 57.0 * .pi / 180
+    ring.addArc(center: center, radius: reach, startAngle: axis - half, endAngle: axis + half, clockwise: true)
+    let node = CGPoint(x: center.x + reach * cos(axis), y: center.y + reach * sin(axis)), radius = 77.0
+    // One path, so ring and node share a single shadow and tint.
+    let glyph = CGMutablePath()
+    glyph.addPath(ring.copy(strokingWithWidth: 108, lineCap: .round, lineJoin: .round, miterLimit: 10))
+    glyph.addEllipse(in: CGRect(x: node.x - radius, y: node.y - radius, width: 2 * radius, height: 2 * radius))
+    fillGlyph(context, glyph)
     context.restoreGState()
     context.addPath(tile); context.setStrokeColor(color(0xFFFFFF, 0.14)); context.setLineWidth(3); context.strokePath()
     return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
