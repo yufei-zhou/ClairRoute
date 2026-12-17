@@ -18,7 +18,7 @@ Offline coverage includes URI/YAML parsing, golden configuration output, rule or
 
 | Component | Privilege and responsibility |
 | --- | --- |
-| `App/` | Login user. Single main window (opened from Spotlight; no Dock or menu bar icon), editors, connections, plaintext library, one-time legacy Keychain migration and App lifecycle. `AppLibraryModel` is MainActor; library edits are saved before the user chooses Apply. |
+| `App/` | Login user. Single main window (opened from Spotlight or the menu bar icon; no Dock icon), editors, connections, plaintext library, one-time legacy Keychain migration and App lifecycle. `AppLibraryModel` is MainActor; library edits are saved before the user chooses Apply. |
 | `Helper/` | Root LaunchDaemon. Authenticated typed XPC, serial sessions, core lifecycle, proxy/DNS ownership, GUI watchdog, sleep/network reconciliation. |
 | Pinned mihomo | Root process started only from the fixed root-owned verified copy. No root subscription downloads or automatic updates. |
 | `ClairRouteRecoveryGuard` | Separate root LaunchDaemon for independent, timed trial rollback. No TCP/XPC administration interface. |
