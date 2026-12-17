@@ -42,14 +42,16 @@ enum StatusIcon: CaseIterable {
                 return true
             }
             let ring = NSBezierPath()
-            ring.appendArc(withCenter: NSPoint(x: 8.2, y: 8.1), radius: 3.6, startAngle: 62, endAngle: -44, clockwise: false)
+            // The node sits in the ring's opening, so the glyph is centred and symmetric.
+            let center = NSPoint(x: 8.8, y: 9)
+            ring.appendArc(withCenter: center, radius: 4.1, startAngle: 59, endAngle: -59, clockwise: false)
             ring.lineWidth = self == .off ? 1.6 : 2.1
             ring.lineCapStyle = .round
             ring.stroke()
-            // A faint node keeps the glyph balanced and in place while switching.
+            // A faint node keeps the glyph in place while switching.
             if self == .working { NSColor.black.withAlphaComponent(0.45).set() }
-            let radius: CGFloat = self == .off ? 1.1 : 1.35
-            NSBezierPath(ovalIn: NSRect(x: 13 - radius, y: 12.9 - radius, width: 2 * radius, height: 2 * radius)).fill()
+            let radius: CGFloat = self == .off ? 1.25 : 1.45
+            NSBezierPath(ovalIn: NSRect(x: center.x + 4.1 - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)).fill()
             return true
         }
         image.isTemplate = true
