@@ -19,7 +19,7 @@ enum StatusIcon: CaseIterable {
         }
     }
     /// A 16 pt tile like the system's input-source icon: outlined while off, filled with the app
-    /// icon's ring and node cut out while on. Switching drops the node; a problem shows "!".
+    /// icon's ring and node cut out while on. Switching fades the node; a problem shows "!".
     var image: NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
@@ -46,10 +46,10 @@ enum StatusIcon: CaseIterable {
             ring.lineWidth = self == .off ? 1.6 : 2.1
             ring.lineCapStyle = .round
             ring.stroke()
-            if self != .working {
-                let radius: CGFloat = self == .off ? 1.1 : 1.35
-                NSBezierPath(ovalIn: NSRect(x: 13 - radius, y: 12.9 - radius, width: 2 * radius, height: 2 * radius)).fill()
-            }
+            // A faint node keeps the glyph balanced and in place while switching.
+            if self == .working { NSColor.black.withAlphaComponent(0.45).set() }
+            let radius: CGFloat = self == .off ? 1.1 : 1.35
+            NSBezierPath(ovalIn: NSRect(x: 13 - radius, y: 12.9 - radius, width: 2 * radius, height: 2 * radius)).fill()
             return true
         }
         image.isTemplate = true
