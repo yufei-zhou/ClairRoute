@@ -60,9 +60,10 @@ func render(_ pixels: Int) -> Data {
                                endCenter: CGPoint(x: 512, y: 120), endRadius: 620, options: [])
     let ring = CGMutablePath()
     // Same proportions as the menu bar icon in App/StatusMenu.swift; y grows downwards here.
-    let center = CGPoint(x: 512, y: 512), reach = 216.0, axis = -35.0 * .pi / 180, half = 57.0 * .pi / 180
+    // The node lies 8% outside the circle; the ring shifts slightly to keep both centred.
+    let center = CGPoint(x: 507, y: 515.5), reach = 216.0, axis = -35.0 * .pi / 180, half = 57.0 * .pi / 180
     ring.addArc(center: center, radius: reach, startAngle: axis - half, endAngle: axis + half, clockwise: true)
-    let node = CGPoint(x: center.x + reach * cos(axis), y: center.y + reach * sin(axis)), radius = 77.0
+    let node = CGPoint(x: center.x + reach * 1.08 * cos(axis), y: center.y + reach * 1.08 * sin(axis)), radius = 77.0
     // One path, so ring and node share a single shadow and tint.
     let glyph = CGMutablePath()
     glyph.addPath(ring.copy(strokingWithWidth: 108, lineCap: .round, lineJoin: .round, miterLimit: 10))

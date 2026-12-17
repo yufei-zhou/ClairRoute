@@ -42,9 +42,9 @@ enum StatusIcon: CaseIterable {
                 return true
             }
             let ring = NSBezierPath()
-            // The node sits in the ring's opening and completes the circle, as in the app icon
-            // (Scripts/render-icon.swift): opening 114 degrees wide, centred 35 degrees up.
-            let center = NSPoint(x: 9, y: 9), reach: CGFloat = 4.2, axis: CGFloat = 35, opening: CGFloat = 114
+            // The node completes the circle from the ring's opening, 8% outside it so that it does not
+            // look sunk in. Same proportions as the app icon (Scripts/render-icon.swift).
+            let center = NSPoint(x: 8.9, y: 8.93), reach: CGFloat = 4.2, axis: CGFloat = 35, opening: CGFloat = 114
             ring.appendArc(withCenter: center, radius: reach, startAngle: axis + opening / 2, endAngle: axis - opening / 2, clockwise: false)
             ring.lineWidth = self == .off ? 1.6 : 2.1
             ring.lineCapStyle = .round
@@ -52,7 +52,7 @@ enum StatusIcon: CaseIterable {
             // A faint node keeps the glyph in place while switching.
             if self == .working { NSColor.black.withAlphaComponent(0.45).set() }
             let radius: CGFloat = self == .off ? 1.3 : 1.5
-            let node = NSPoint(x: center.x + reach * cos(axis * .pi / 180), y: center.y + reach * sin(axis * .pi / 180))
+            let node = NSPoint(x: center.x + reach * 1.08 * cos(axis * .pi / 180), y: center.y + reach * 1.08 * sin(axis * .pi / 180))
             NSBezierPath(ovalIn: NSRect(x: node.x - radius, y: node.y - radius, width: 2 * radius, height: 2 * radius)).fill()
             return true
         }
