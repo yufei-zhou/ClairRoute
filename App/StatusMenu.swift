@@ -1,0 +1,162 @@
+import AppKit
+import Combine
+
+/// The four looks of the menu bar icon. All are template images, so macOS tints them.
+enum StatusIcon: CaseIterable {
+    case off, on, working, attention
+
+    @MainActor init(_ model: AppModel) {
+        if model.signed && (model.needsAttention || (model.helperChecked && !model.helperConnected)) { self = .attention }
+        else if model.busy { self = .working }
+        else { self = model.status.coreRunning ? .on : .off }
+    }
+    var label: String {
+        switch self {
+        case .off: "ClairRoute：未开启"
+        case .on: "ClairRoute：代理运行中"
+        case .working: "ClairRoute：正在切换"
+        case .attention: "ClairRoute：需要处理"
+        }
+    }
+    /// The app icon's glyph: an open ring and the node it reaches. Off is the thin ring alone (a
+    /// hollow node would read as a "℃" sign), working shows a faint node, a problem shows "!".
+    var image: NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            let ring = NSBezierPath()
+            ring.appendArc(withCenter: NSPoint(x: 8.1, y: 8.1), radius: 6, startAngle: 64, endAngle: -42, clockwise: false)
+            ring.lineWidth = self == .off ? 1.7 : 2.7
+            ring.lineCapStyle = .round
+            ring.stroke()
+            switch self {
+            case .off: break
+            case .on, .working:
+                NSColor.black.withAlphaComponent(self == .on ? 1 : 0.35).set()
+                NSBezierPath(ovalIn: NSRect(x: 13.2, y: 13, width: 4.2, height: 4.2)).fill()
+            case .attention:
+                NSBezierPath(roundedRect: NSRect(x: 15.1, y: 10.6, width: 2.1, height: 6.4), xRadius: 1.05, yRadius: 1.05).fill()
+                NSBezierPath(ovalIn: NSRect(x: 15, y: 7, width: 2.3, height: 2.3)).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = label
+        return image
+    }
+}
+
+/// Builds the menu from the model each time it opens. It owns no state of its own.
+@MainActor final class StatusMenu: NSObject, NSMenuDelegate {
+    let menu = NSMenu()
+    private let model: AppModel
+    private let showWindow: @MainActor () -> Void
+
+    init(model: AppModel, showWindow: @escaping @MainActor () -> Void) {
+        self.model = model; self.showWindow = showWindow
+        super.init()
+        menu.autoenablesItems = false
+        menu.delegate = self
+    }
+    func menuNeedsUpdate(_ menu: NSMenu) { rebuild() }
+
+    func rebuild() {
+        menu.removeAllItems()
+        let library = model.library
+        let locked = !model.signed || model.busy || library.migrationRequired
+        let running = model.status.coreRunning
+        menu.addItem(.sectionHeader(title: model.needsAttention || (model.signed && model.helperChecked && !model.helperConnected)
+                                    ? model.phaseLabel : (running ? "已连接 · " + takeover : "未连接")))
+        if model.needsAttention {
+            add("恢复网络并关闭代理", enabled: model.signed && !model.busy) { _ = await $0.stopAndRestore() }
+        } else {
+            add(running ? "关闭代理" : "开启代理", enabled: !locked && model.helperConnected) { await $0.setProxyRunning(!running) }
+        }
+        if let problem = library.error ?? model.error {
+            let item = add(problem.count > 36 ? problem.prefix(36) + "…" : problem, enabled: true) { [showWindow] _ in showWindow() }
+            item.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "错误")
+            item.toolTip = problem
+        }
+        menu.addItem(.separator())
+
+        for (title, mode) in [("规则", OutboundMode.rule), ("全局", .global), ("直连", .direct)] {
+            add(title, enabled: !locked, on: model.mode == mode) { await $0.changeMode(mode) }
+        }
+        menu.addItem(.separator())
+
+        let nodes = NSMenu(); nodes.autoenablesItems = false
+        let automatic = library.autoSelect.enabled
+        add("自动选择", to: nodes, enabled: !locked && !library.nodes.isEmpty, on: automatic) {
+            var settings = $0.library.autoSelect; settings.enabled.toggle()
+            await $0.setAutoSelect(settings)
+        }
+        nodes.addItem(.separator())
+        for node in library.nodes where model.nodeIsEnabled(node) {
+            let current = automatic ? model.autoSelectedNode == node.name : library.selectedNode == node.name
+            let item = add(node.name, to: nodes, enabled: !locked, on: current && !automatic) { await $0.chooseNode(node.name) }
+            if automatic && current { item.state = .mixed }
+            if let delay = model.delays[node.name] { item.badge = NSMenuItemBadge(string: delay) }
+        }
+        let nodesItem = NSMenuItem(title: "节点", action: nil, keyEquivalent: "")
+        nodesItem.submenu = nodes; nodesItem.isEnabled = !library.nodes.isEmpty
+        menu.addItem(nodesItem)
+        let sources = library.subscriptions.filter(\.enabled).map(\.id)
+        add(library.refreshing.isEmpty ? "刷新订阅" : "正在刷新订阅…", enabled: !sources.isEmpty && library.refreshing.isEmpty) {
+            for id in sources { await $0.refreshSubscription(id) }
+        }
+        menu.addItem(.separator())
+
+        add("打开 ClairRoute", enabled: true) { [showWindow] _ in showWindow() }
+        let quit = NSMenuItem(title: "退出 ClairRoute", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        menu.addItem(quit)
+    }
+
+    private var takeover: String {
+        [model.status.tunEnabled ? "TUN" : nil, model.status.systemProxyEnabled ? "系统代理" : nil]
+            .compactMap { $0 }.joined(separator: " + ")
+    }
+    @discardableResult
+    private func add(_ title: some StringProtocol, to target: NSMenu? = nil, enabled: Bool, on: Bool = false,
+                     action: @escaping @MainActor (AppModel) async -> Void) -> NSMenuItem {
+        let item = ActionItem(title: String(title)) { [model] in Task { await action(model) } }
+        item.isEnabled = enabled; item.state = on ? .on : .off
+        (target ?? menu).addItem(item)
+        return item
+    }
+}
+
+@MainActor private final class ActionItem: NSMenuItem {
+    private let run: @MainActor () -> Void
+    init(title: String, run: @escaping @MainActor () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(chosen), keyEquivalent: "")
+        target = self
+    }
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+    @objc private func chosen() { run() }
+}
+
+/// The menu bar item itself. It lives as long as the process, so quitting removes it.
+@MainActor final class StatusItemController {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let content: StatusMenu
+    private var observation: AnyCancellable?
+    private var shown: StatusIcon?
+
+    init(model: AppModel, showWindow: @escaping @MainActor () -> Void) {
+        content = StatusMenu(model: model, showWindow: showWindow)
+        item.menu = content.menu
+        update(model)
+        // objectWillChange fires before the change; read the model on the next main-queue turn.
+        observation = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self, weak model] _ in
+            MainActor.assumeIsolated { if let model { self?.update(model) } }
+        }
+    }
+    private func update(_ model: AppModel) {
+        let icon = StatusIcon(model)
+        guard icon != shown else { return }
+        shown = icon
+        item.button?.image = icon.image
+        item.button?.setAccessibilityLabel(icon.label)
+    }
+}

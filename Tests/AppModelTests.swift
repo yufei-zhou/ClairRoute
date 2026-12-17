@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 private final class TestPreferences: AppPreferenceStorage {
@@ -309,6 +310,37 @@ private actor RotatingSubscription: SubscriptionFetching {
     try check(measured.library.autoSelect.lastChoice == "Node B"
               && ConfigurationBuilder.autoSelectCandidates(nextProfile) == ["Node B", "Node A"],
               "the next session lists the core's last automatic choice first")
+
+    let bar = try ModelFixture(directory: directory.appendingPathComponent("status-menu"))
+    var windowsShown = 0
+    let statusMenu = StatusMenu(model: bar.model) { windowsShown += 1 }
+    func item(_ title: String, in menu: NSMenu? = nil) -> NSMenuItem? {
+        statusMenu.rebuild()
+        return (menu ?? statusMenu.menu).items.first { $0.title == title }
+    }
+    func choose(_ title: String) async {
+        guard let found = item(title), found.isEnabled, let action = found.action else { return }
+        _ = (found.target as? NSObject)?.perform(action)
+        for _ in 0..<20 { await Task.yield() }
+    }
+    try check(StatusIcon(bar.model) == .off && item("开启代理")?.isEnabled == false,
+              "before the Helper answers, the icon is off rather than a warning and proxying cannot start")
+    await bar.model.refreshStatus()
+    await choose("开启代理")
+    try check(bar.helper.applied.count == 1 && bar.helper.applied[0].tunEnabled && !bar.helper.applied[0].systemProxyEnabled
+              && StatusIcon(bar.model) == .on && item("已连接 · TUN") != nil, "the menu turns on the last successful takeover")
+    await choose("全局")
+    try check(bar.model.mode == .global && item("全局")?.state == .on && item("规则")?.state == .off, "the menu switches the outbound mode")
+    statusMenu.rebuild()
+    let nodeMenu = statusMenu.menu.items.first { $0.title == "节点" }?.submenu
+    try check(nodeMenu?.items.first { $0.title == "Node A" }?.state == .on && nodeMenu?.items.first { $0.title == "Node B" }?.state == .off,
+              "the node submenu marks the selected node")
+    await choose("打开 ClairRoute")
+    try check(windowsShown == 1, "the menu opens the main window")
+    await choose("关闭代理")
+    try check(bar.helper.stops == 1 && StatusIcon(bar.model) == .off && item("未连接") != nil, "the menu turns the proxy off")
+    try check(statusMenu.menu.items.last?.keyEquivalent == "q" && Set(StatusIcon.allCases.map { $0.image.tiffRepresentation }).count == 4,
+              "the menu ends with Quit and every state has its own template icon")
 
     let direct = try ModelFixture(directory: directory.appendingPathComponent("direct-selection"))
     await direct.markRunning()
