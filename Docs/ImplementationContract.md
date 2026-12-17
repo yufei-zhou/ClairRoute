@@ -6,6 +6,8 @@ The overview offers manual or automatic connection on launch, independently of t
 
 Only a confirmed successful, ordinary active session saves `ClairRoute.lastSuccessfulTakeover` as TUN, system proxy or both. Stops, trials and failed requests preserve it. First opt-in without a saved combination defaults to TUN only. The normal configuration/rollback path handles automatic launch too; existing sessions are never replaced by startup.
 
+The App stays an `LSUIElement` (no Dock icon) and owns one `NSStatusItem` for its whole process lifetime. Its template icon has four states: off, on, switching and needs attention; an unanswered first Helper check counts as off. The menu is rebuilt from `AppModel` each time it opens and calls the same model methods as the window. Turning the proxy on there uses the last successful takeover.
+
 ## Development and acceptance boundary
 
 Development may compile/package code, check static syntax, and run pure offline tests using synthetic input, temporary files and an in-memory secret vault. It must not create signing identities, install/start services, launch mihomo, access real subscriptions/credentials, or change DNS, proxies or routes without an explicit live-acceptance action.
@@ -16,7 +18,7 @@ Offline coverage includes URI/YAML parsing, golden configuration output, rule or
 
 | Component | Privilege and responsibility |
 | --- | --- |
-| `App/` | Login user. Single main window (opened from Spotlight; no Dock or menu bar icon), editors, connections, plaintext library, one-time legacy Keychain migration and App lifecycle. `AppLibraryModel` is MainActor; library edits are saved before the user chooses Apply. |
+| `App/` | Login user. Single main window (opened from Spotlight or the menu bar icon; no Dock icon), editors, connections, plaintext library, one-time legacy Keychain migration and App lifecycle. `AppLibraryModel` is MainActor; library edits are saved before the user chooses Apply. |
 | `Helper/` | Root LaunchDaemon. Authenticated typed XPC, serial sessions, core lifecycle, proxy/DNS ownership, GUI watchdog, sleep/network reconciliation. |
 | Pinned mihomo | Root process started only from the fixed root-owned verified copy. No root subscription downloads or automatic updates. |
 | `ClairRouteRecoveryGuard` | Separate root LaunchDaemon for independent, timed trial rollback. No TCP/XPC administration interface. |

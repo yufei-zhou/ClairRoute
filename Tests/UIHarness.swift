@@ -59,9 +59,13 @@ private actor PreviewSubscriptions: SubscriptionFetching {
 }
 @main struct ClairRouteUIPreview: App {
     @StateObject private var model = PreviewFixture.make()
+    @State private var statusItem: StatusItemController?
     var body: some Scene {
         Window("ClairRoute UI Preview", id: "preview") {
-            MainView(model: model, library: model.library).task { await PreviewFixture.seed(model) }
+            MainView(model: model, library: model.library).task {
+                if statusItem == nil { statusItem = StatusItemController(model: model) { NSApp.activate() } }
+                await PreviewFixture.seed(model)
+            }
         }.defaultSize(width: 1060, height: 740)
             .windowStyle(.titleBar)
     }

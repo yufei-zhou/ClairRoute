@@ -35,6 +35,8 @@ extension UserDefaults: AppPreferenceStorage {}
     @Published private(set) var startupTakeover: StartupTakeover
     @Published var busy = false
     @Published var helperConnected = false
+    /// False until the first status reply or failure, so a launch does not look like a problem.
+    @Published private(set) var helperChecked = false
     @Published var error: String?
     @Published var notice = "" {
         didSet { noticeID = UUID() }
@@ -173,6 +175,7 @@ extension UserDefaults: AppPreferenceStorage {}
                             else { self.helperConnected = false }
                         }
                     }
+                    if !self.helperChecked { self.helperChecked = true }
                 }
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -323,6 +326,11 @@ extension UserDefaults: AppPreferenceStorage {}
     func setSystemProxy(_ value: Bool) async {
         cancelLaunchConnection()
         _ = await apply(tun: status.tunEnabled, proxy: value)
+    }
+    /// One switch for the menu bar: turning on uses the last successful takeover.
+    func setProxyRunning(_ running: Bool) async {
+        cancelLaunchConnection()
+        _ = await apply(tun: running && startupTakeover.tunEnabled, proxy: running && startupTakeover.systemProxyEnabled)
     }
     func startLimitedTrial() async {
         cancelLaunchConnection()
@@ -526,8 +534,10 @@ extension UserDefaults: AppPreferenceStorage {}
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     var openMainWindow: (() -> Void)?
+    private var statusItem: StatusItemController?
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.startObserving()
+        statusItem = StatusItemController(model: model) { [weak self] in self?.showMainWindow() }
         let event = NSAppleEventManager.shared().currentAppleEvent
         let loginLaunch = event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == keyAELaunchedAsLogInItem
         launchedInBackground = loginLaunch || ProcessInfo.processInfo.arguments.contains("--background")
@@ -540,6 +550,11 @@ extension UserDefaults: AppPreferenceStorage {}
         model.startLaunchConnection()
     }
     private(set) var launchedInBackground = false
+    func showMainWindow() {
+        NSApp.unhide(nil)
+        openMainWindow?()
+        DispatchQueue.main.async { [weak self] in self?.bringWindowForward() }
+    }
     func bringWindowForward() {
         // macOS may refuse to activate an LSUIElement app that LaunchServices started without
         // activation, so also order the window above other apps; clicking it then activates it.

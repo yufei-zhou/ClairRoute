@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 
 // Usage: swift Scripts/render-icon.swift <project root>
-// Draws the app icon (an open white ring and the node past its gap, on a blue gradient)
+// Draws the app icon (an open white ring whose opening holds a node, completing the circle, on a blue gradient)
 // at every native size, then packs Resources/AppIcon.icns. No GUI or network is used.
 let root = URL(fileURLWithPath: CommandLine.arguments[1])
 let iconset = root.appendingPathComponent(".build/icon/AppIcon.iconset")
@@ -25,10 +25,15 @@ func squircle() -> CGPath {
     }
     path.closeSubpath(); return path
 }
+/// Shadows ignore the context's transform, so convert from icon units: downwards and to scale.
+func castShadow(_ context: CGContext, drop: CGFloat, blur: CGFloat, _ color: CGColor) {
+    let scale = CGFloat(context.width) / 1024
+    context.setShadow(offset: CGSize(width: 0, height: -drop * scale), blur: blur * scale, color: color)
+}
 /// White glyph with a soft drop shadow and a faint vertical tint.
 func fillGlyph(_ context: CGContext, _ shape: CGPath) {
     context.saveGState()
-    context.setShadow(offset: CGSize(width: 0, height: 14), blur: 30, color: color(0x0A2A66, 0.28))
+    castShadow(context, drop: 14, blur: 30, color(0x0A2A66, 0.28))
     context.addPath(shape); context.setFillColor(color(0xFFFFFF)); context.fillPath()
     context.restoreGState()
     context.saveGState(); context.addPath(shape); context.clip()
@@ -44,7 +49,7 @@ func render(_ pixels: Int) -> Data {
     context.translateBy(x: 0, y: 1024); context.scaleBy(x: 1, y: -1) // y grows downwards
     let tile = squircle()
     context.saveGState()
-    context.setShadow(offset: CGSize(width: 0, height: 10), blur: 24, color: color(0x000000, 0.28))
+    castShadow(context, drop: 10, blur: 24, color(0x000000, 0.28))
     context.addPath(tile); context.setFillColor(color(0x1F6BEB)); context.fillPath()
     context.restoreGState()
     context.saveGState(); context.addPath(tile); context.clip()
@@ -54,9 +59,16 @@ func render(_ pixels: Int) -> Data {
     context.drawRadialGradient(sheen, startCenter: CGPoint(x: 512, y: 120), startRadius: 0,
                                endCenter: CGPoint(x: 512, y: 120), endRadius: 620, options: [])
     let ring = CGMutablePath()
-    ring.addArc(center: CGPoint(x: 490, y: 540), radius: 210, startAngle: -.pi * 0.28, endAngle: .pi * 0.28, clockwise: true)
-    fillGlyph(context, ring.copy(strokingWithWidth: 110, lineCap: .round, lineJoin: .round, miterLimit: 10))
-    fillGlyph(context, CGPath(ellipseIn: CGRect(x: 676, y: 262, width: 120, height: 120), transform: nil))
+    // Same proportions as the menu bar icon in App/StatusMenu.swift; y grows downwards here.
+    // The node lies 8% outside the circle; the ring shifts slightly to keep both centred.
+    let center = CGPoint(x: 507, y: 515.5), reach = 216.0, axis = -35.0 * .pi / 180, half = 57.0 * .pi / 180
+    ring.addArc(center: center, radius: reach, startAngle: axis - half, endAngle: axis + half, clockwise: true)
+    let node = CGPoint(x: center.x + reach * 1.08 * cos(axis), y: center.y + reach * 1.08 * sin(axis)), radius = 77.0
+    // One path, so ring and node share a single shadow and tint.
+    let glyph = CGMutablePath()
+    glyph.addPath(ring.copy(strokingWithWidth: 108, lineCap: .round, lineJoin: .round, miterLimit: 10))
+    glyph.addEllipse(in: CGRect(x: node.x - radius, y: node.y - radius, width: 2 * radius, height: 2 * radius))
+    fillGlyph(context, glyph)
     context.restoreGState()
     context.addPath(tile); context.setStrokeColor(color(0xFFFFFF, 0.14)); context.setLineWidth(3); context.strokePath()
     return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
