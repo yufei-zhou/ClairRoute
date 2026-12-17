@@ -18,24 +18,37 @@ enum StatusIcon: CaseIterable {
         case .attention: "ClairRoute：需要处理"
         }
     }
-    /// The app icon's glyph: an open ring and the node it reaches. Off is the thin ring alone (a
-    /// hollow node would read as a "℃" sign), working shows a faint node, a problem shows "!".
+    /// A 16 pt tile like the system's input-source icon: outlined while off, filled with the app
+    /// icon's ring and node cut out while on. Switching drops the node; a problem shows "!".
     var image: NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            // Cutting out must only affect this icon, never the menu bar behind it.
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            defer { context.endTransparencyLayer() }
             NSColor.black.set()
+            let tile = NSRect(x: 1, y: 1, width: 16, height: 16)
+            if self == .off {
+                let outline = NSBezierPath(roundedRect: tile.insetBy(dx: 0.65, dy: 0.65), xRadius: 3.9, yRadius: 3.9)
+                outline.lineWidth = 1.3
+                outline.stroke()
+            } else {
+                NSBezierPath(roundedRect: tile, xRadius: 4.4, yRadius: 4.4).fill()
+                context.setBlendMode(.destinationOut)
+            }
+            if self == .attention {
+                NSBezierPath(roundedRect: NSRect(x: 7.9, y: 7.6, width: 2.2, height: 6.2), xRadius: 1.1, yRadius: 1.1).fill()
+                NSBezierPath(ovalIn: NSRect(x: 7.75, y: 4.2, width: 2.5, height: 2.5)).fill()
+                return true
+            }
             let ring = NSBezierPath()
-            ring.appendArc(withCenter: NSPoint(x: 8.1, y: 8.1), radius: 6, startAngle: 64, endAngle: -42, clockwise: false)
-            ring.lineWidth = self == .off ? 1.7 : 2.7
+            ring.appendArc(withCenter: NSPoint(x: 8.2, y: 8.1), radius: 3.6, startAngle: 62, endAngle: -44, clockwise: false)
+            ring.lineWidth = self == .off ? 1.6 : 2.1
             ring.lineCapStyle = .round
             ring.stroke()
-            switch self {
-            case .off: break
-            case .on, .working:
-                NSColor.black.withAlphaComponent(self == .on ? 1 : 0.35).set()
-                NSBezierPath(ovalIn: NSRect(x: 13.2, y: 13, width: 4.2, height: 4.2)).fill()
-            case .attention:
-                NSBezierPath(roundedRect: NSRect(x: 15.1, y: 10.6, width: 2.1, height: 6.4), xRadius: 1.05, yRadius: 1.05).fill()
-                NSBezierPath(ovalIn: NSRect(x: 15, y: 7, width: 2.3, height: 2.3)).fill()
+            if self != .working {
+                let radius: CGFloat = self == .off ? 1.1 : 1.35
+                NSBezierPath(ovalIn: NSRect(x: 13 - radius, y: 12.9 - radius, width: 2 * radius, height: 2 * radius)).fill()
             }
             return true
         }
