@@ -25,10 +25,15 @@ func squircle() -> CGPath {
     }
     path.closeSubpath(); return path
 }
+/// Shadows ignore the context's transform, so convert from icon units: downwards and to scale.
+func castShadow(_ context: CGContext, drop: CGFloat, blur: CGFloat, _ color: CGColor) {
+    let scale = CGFloat(context.width) / 1024
+    context.setShadow(offset: CGSize(width: 0, height: -drop * scale), blur: blur * scale, color: color)
+}
 /// White glyph with a soft drop shadow and a faint vertical tint.
 func fillGlyph(_ context: CGContext, _ shape: CGPath) {
     context.saveGState()
-    context.setShadow(offset: CGSize(width: 0, height: 14), blur: 30, color: color(0x0A2A66, 0.28))
+    castShadow(context, drop: 14, blur: 30, color(0x0A2A66, 0.28))
     context.addPath(shape); context.setFillColor(color(0xFFFFFF)); context.fillPath()
     context.restoreGState()
     context.saveGState(); context.addPath(shape); context.clip()
@@ -44,7 +49,7 @@ func render(_ pixels: Int) -> Data {
     context.translateBy(x: 0, y: 1024); context.scaleBy(x: 1, y: -1) // y grows downwards
     let tile = squircle()
     context.saveGState()
-    context.setShadow(offset: CGSize(width: 0, height: 10), blur: 24, color: color(0x000000, 0.28))
+    castShadow(context, drop: 10, blur: 24, color(0x000000, 0.28))
     context.addPath(tile); context.setFillColor(color(0x1F6BEB)); context.fillPath()
     context.restoreGState()
     context.saveGState(); context.addPath(tile); context.clip()
