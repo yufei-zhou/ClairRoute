@@ -203,6 +203,7 @@ final class AppLibraryModel: ObservableObject {
             }
             if endpoints(previous) != endpoints(next.nodes.filter { $0.sourceID == id }) { onEndpointsChanged?(id) }
         } catch {
+            AppLog.write("Subscription refresh failed: \(AppLog.describe(error))")
             self.error = safeError(error)
             throw error
         }
@@ -370,8 +371,9 @@ final class AppLibraryModel: ObservableObject {
         let now = Date()
         let due = subscriptions.filter { subscription in
             guard subscription.enabled else { return false }
-            let last = max(subscription.lastUpdated ?? .distantPast, lastAttempt[subscription.id] ?? .distantPast)
-            return now.timeIntervalSince(last) >= subscription.refreshInterval
+            // A failed attempt is retried after 10 minutes, not after the whole refresh interval.
+            return now.timeIntervalSince(subscription.lastUpdated ?? .distantPast) >= subscription.refreshInterval
+                && now.timeIntervalSince(lastAttempt[subscription.id] ?? .distantPast) >= min(600, subscription.refreshInterval)
         }.map(\.id)
         for id in due {
             if Task.isCancelled { return }

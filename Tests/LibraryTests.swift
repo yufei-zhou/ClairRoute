@@ -539,7 +539,37 @@ private func runInvalidPlaintextTests(directory: URL) throws {
 }
 
 /// Pure temporary filesystem and mock vault/fetcher checks: no real Keychain, sockets or Helper.
+private actor RouteRecorder {
+    private(set) var routes: [SubscriptionService.Route] = []
+    private var outcomes: [Result<String, SubscriptionError>]
+    init(_ outcomes: [Result<String, SubscriptionError>]) { self.outcomes = outcomes }
+    func next(_ route: SubscriptionService.Route) throws -> SubscriptionDownload {
+        routes.append(route)
+        return SubscriptionDownload(data: Data(try outcomes.removeFirst().get().utf8), userInfo: nil)
+    }
+}
+private func runSubscriptionRouteTests() async throws {
+    let url = URL(string: "https://example.test/sub")!
+    func run(_ outcomes: [Result<String, SubscriptionError>]) async -> (String?, (any Error)?, [SubscriptionService.Route]) {
+        let recorder = RouteRecorder(outcomes)
+        let service = SubscriptionService(retryDelay: .zero) { _, route in try await recorder.next(route) }
+        do { return (String(decoding: try await service.fetch(url).data, as: UTF8.self), nil, await recorder.routes) }
+        catch { return (nil, error, await recorder.routes) }
+    }
+    var result = await run([.success("first")])
+    try check(result.0 == "first" && result.2 == [.current], "a working route is used once")
+    result = await run([.failure(.transport(.timedOut)), .success("direct")])
+    try check(result.0 == "direct" && result.2 == [.current, .direct], "a dead proxy route falls back to the direct listener")
+    result = await run([.failure(.httpStatus(403)), .failure(.transport(.cannotConnectToHost)), .success("again")])
+    try check(result.0 == "again" && result.2 == [.current, .direct, .current], "without a running core the current route is retried")
+    result = await run([.failure(.transport(.timedOut)), .failure(.transport(.cannotConnectToHost)), .failure(.httpStatus(500))])
+    try check(result.1?.localizedDescription == "订阅下载失败：连接超时。", "the first failure is the one reported")
+    result = await run([.failure(.responseTooLarge)])
+    try check(result.1 != nil && result.2 == [.current], "an invalid response is not downloaded again")
+}
+
 @MainActor func runLibraryTests() async throws {
+    try await runSubscriptionRouteTests()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ClairRoute-library-tests-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     try runPlaintextPersistenceTests(directory: directory.appendingPathComponent("plaintext"))
