@@ -73,6 +73,7 @@ struct AdvancedView: View {
         do {
             try await model.removeStartupSettings()
             try library.removeAllData()
+            AppLog.removeAll()
             if NSWorkspace.shared.open(scripts.appendingPathComponent("Uninstall ClairRoute.command")) { NSApp.terminate(nil) }
             else { model.error = "无法打开卸载终端；网络已恢复，请手动运行卸载脚本。" }
         } catch { model.error = "配置清理未完成，尚未卸载：\(error.localizedDescription)" }

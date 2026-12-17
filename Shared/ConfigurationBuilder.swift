@@ -190,6 +190,9 @@ public enum ConfigurationBuilder {
         let configuration: [String: Any] = [
             "mode": profile.mode.rawValue, "mixed-port": AppConstants.mixedPort,
             "bind-address": "127.0.0.1", "allow-lan": false, "ipv6": options.ipv6,
+            // A listener's own proxy takes precedence over rules and Global mode.
+            "listeners": [["name": "subscription-direct", "type": "http", "listen": "127.0.0.1",
+                           "port": AppConstants.directPort, "proxy": "DIRECT"]],
             "find-process-mode": "strict", "log-level": options.logLevel,
             "external-controller-unix": controllerPath,
             "profile": ["store-selected": false, "store-fake-ip": false],

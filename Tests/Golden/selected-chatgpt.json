@@ -19,6 +19,7 @@
   "geodata-mode": true,
   "geox-url": {"asn": "", "geoip": "", "geosite": "", "mmdb": ""},
   "ipv6": true,
+  "listeners": [{"listen": "127.0.0.1", "name": "subscription-direct", "port": 17891, "proxy": "DIRECT", "type": "http"}],
   "log-level": "warning",
   "mixed-port": 17890,
   "mode": "rule",

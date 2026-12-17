@@ -5,6 +5,9 @@ public enum AppConstants {
     public static let helperIdentifier = "local.nano.ClairRoute.Helper"
     public static let machServiceName = "local.nano.ClairRoute.Helper"
     public static let mixedPort = 17_890
+    /// Loopback HTTP proxy that always leaves directly, whatever the mode or node; used by the
+    /// App to download subscriptions when the current route fails.
+    public static let directPort = 17_891
     public static let dnsPort = 53
     public static let supportDirectory = "/Library/Application Support/ClairRoute"
     public static let coreVersion = "1.19.31"

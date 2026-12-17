@@ -11,6 +11,12 @@
 			"path" = "App/AdvancedView.swift";
 			"sourceTree" = "<group>";
 		};
+		"6578292E9CACE27C7DF877AA" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "App/AppLog.swift";
+			"sourceTree" = "<group>";
+		};
 		"F9D1CC06F88C05C89CA84E3C" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
@@ -323,6 +329,7 @@
 			"name" = "App";
 			"children" = (
 				"980A0950A9A4A00A6369A28C",
+				"6578292E9CACE27C7DF877AA",
 				"F9D1CC06F88C05C89CA84E3C",
 				"D664329DCB8C340C3A6E81EF",
 				"9465BC86AEA68222C1C3F6A6",
@@ -818,6 +825,10 @@
 			"isa" = "PBXBuildFile";
 			"fileRef" = "980A0950A9A4A00A6369A28C";
 		};
+		"0756F5690A7292F5F106E7AC" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "6578292E9CACE27C7DF877AA";
+		};
 		"656C61F3AE86CCA2D2C0BC05" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "F9D1CC06F88C05C89CA84E3C";
@@ -911,6 +922,7 @@
 			"buildActionMask" = "2147483647";
 			"files" = (
 				"7636B49E8E5ED9BAA00E2975",
+				"0756F5690A7292F5F106E7AC",
 				"656C61F3AE86CCA2D2C0BC05",
 				"E6CA5B0F22BDC5CA18C28035",
 				"460E09C45BEA40E06E2E9CF0",

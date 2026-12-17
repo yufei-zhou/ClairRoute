@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 struct SubscriptionUserInfo: Codable, Sendable, Equatable {
     var upload: UInt64?
@@ -32,7 +33,7 @@ protocol SubscriptionFetching: Sendable {
 }
 
 enum SubscriptionError: LocalizedError {
-    case invalidURL, responseTooLarge, invalidResponse, httpStatus(Int), unsafeRedirect, transport, staleRequest
+    case invalidURL, responseTooLarge, invalidResponse, httpStatus(Int), unsafeRedirect, transport(URLError.Code), staleRequest
     var errorDescription: String? {
         switch self {
         case .invalidURL: "订阅地址必须是有效 HTTPS URL，不能含登录用户名、密码或片段。"
@@ -40,8 +41,27 @@ enum SubscriptionError: LocalizedError {
         case .invalidResponse: "服务器没有返回有效的订阅响应。"
         case .httpStatus(let status): "订阅服务器返回 HTTP \(status)。"
         case .unsafeRedirect: "订阅重定向不是 HTTPS，或重定向次数过多，已拒绝。"
-        case .transport: "订阅下载失败；请检查网络或服务器。地址和凭据已隐藏。"
+        case .transport(let code): "订阅下载失败：\(Self.reason(code))。"
         case .staleRequest: "订阅在下载期间已变更；旧响应未保存。"
+        }
+    }
+    private static func reason(_ code: URLError.Code) -> String {
+        switch code {
+        case .timedOut: "连接超时"
+        case .notConnectedToInternet: "没有网络连接"
+        case .cannotFindHost, .dnsLookupFailed: "域名解析失败"
+        case .cannotConnectToHost: "无法连接服务器"
+        case .networkConnectionLost: "连接中断"
+        case .secureConnectionFailed: "安全连接失败"
+        default: "网络错误 \(code.rawValue)"
+        }
+    }
+    /// Another route may still work: the current one can lead through a dead node, or through an
+    /// exit address the server refuses.
+    var mayDependOnRoute: Bool {
+        switch self {
+        case .transport, .httpStatus: true
+        default: false
         }
     }
 }
@@ -59,9 +79,36 @@ struct SubscriptionService: SubscriptionFetching {
         return url
     }
 
+    enum Route: String, Sendable { case current, direct }
+    typealias Attempt = @Sendable (URL, Route) async throws -> SubscriptionDownload
+    private let attempt: Attempt
+    private let retryDelay: Duration
+    init(retryDelay: Duration = .seconds(1), attempt: @escaping Attempt = Self.download) {
+        self.retryDelay = retryDelay; self.attempt = attempt
+    }
+
+    /// Tries the route the system currently uses, then the core's direct listener (refused at once
+    /// when the core is not running), then the current route again. Reports the first failure.
     func fetch(_ url: URL) async throws -> SubscriptionDownload {
         let checked = try Self.validatedURL(url.absoluteString)
-        let operation = SubscriptionDownloadOperation(url: checked)
+        var first: (any Error)?
+        for (index, route) in [Route.current, .direct, .current].enumerated() {
+            if index == 2 { try await Task.sleep(for: retryDelay) }
+            do {
+                let result = try await attempt(checked, route)
+                if index > 0 { AppLog.write("Subscription download succeeded on attempt \(index + 1) (\(route.rawValue) route).") }
+                return result
+            } catch {
+                try Task.checkCancellation()
+                AppLog.write("Subscription download attempt \(index + 1) (\(route.rawValue) route) failed: \(AppLog.describe(error))")
+                if first == nil { first = error }
+                guard (error as? SubscriptionError)?.mayDependOnRoute == true else { throw error }
+            }
+        }
+        throw first ?? SubscriptionError.invalidResponse
+    }
+    static let download: Attempt = { url, route in
+        let operation = SubscriptionDownloadOperation(url: url, route: route)
         return try await withTaskCancellationHandler {
             try await operation.execute()
         } onCancel: { operation.cancel() }
@@ -72,6 +119,7 @@ struct SubscriptionService: SubscriptionFetching {
 private final class SubscriptionDownloadOperation: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let url: URL
+    private let route: SubscriptionService.Route
     private var continuation: CheckedContinuation<SubscriptionDownload, any Error>?
     private var terminal: Result<SubscriptionDownload, any Error>?
     private var session: URLSession?
@@ -80,7 +128,7 @@ private final class SubscriptionDownloadOperation: NSObject, URLSessionDataDeleg
     private var userInfo: SubscriptionUserInfo?
     private var redirectCount = 0
 
-    init(url: URL) { self.url = url }
+    init(url: URL, route: SubscriptionService.Route) { self.url = url; self.route = route }
 
     func execute() async throws -> SubscriptionDownload {
         try await withCheckedThrowingContinuation { continuation in
@@ -92,8 +140,13 @@ private final class SubscriptionDownloadOperation: NSObject, URLSessionDataDeleg
             configuration.httpCookieStorage = nil
             configuration.urlCredentialStorage = nil
             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-            configuration.timeoutIntervalForRequest = 25
-            configuration.timeoutIntervalForResource = 45
+            configuration.timeoutIntervalForRequest = 12
+            configuration.timeoutIntervalForResource = 30
+            if route == .direct, let port = NWEndpoint.Port(rawValue: UInt16(AppConstants.directPort)) {
+                var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: port))
+                proxy.allowFailover = false
+                configuration.proxyConfigurations = [proxy]
+            }
             configuration.httpShouldSetCookies = false
             configuration.httpMaximumConnectionsPerHost = 1
             let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
@@ -154,7 +207,7 @@ private final class SubscriptionDownloadOperation: NSObject, URLSessionDataDeleg
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        if error != nil { finish(.failure(SubscriptionError.transport)); return }
+        if let error { finish(.failure(SubscriptionError.transport((error as? URLError)?.code ?? .unknown))); return }
         lock.lock()
         let result = SubscriptionDownload(data: buffer, userInfo: userInfo)
         lock.unlock()
