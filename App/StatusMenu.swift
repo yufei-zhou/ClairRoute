@@ -81,12 +81,15 @@ enum StatusIcon: CaseIterable {
         let library = model.library
         let locked = !model.signed || model.busy || library.migrationRequired
         let running = model.status.coreRunning
-        menu.addItem(.sectionHeader(title: model.needsAttention || (model.signed && model.helperChecked && !model.helperConnected)
-                                    ? model.phaseLabel : (running ? "已连接 · " + takeover : "未连接")))
+        // The state is the switch's own second line, so it lines up with every other item.
+        let toggle: NSMenuItem
         if model.needsAttention {
-            add("恢复网络并关闭代理", enabled: model.signed && !model.busy) { _ = await $0.stopAndRestore() }
+            toggle = add("恢复网络并关闭代理", enabled: model.signed && !model.busy) { _ = await $0.stopAndRestore() }
+            toggle.subtitle = model.phaseLabel
         } else {
-            add(running ? "关闭代理" : "开启代理", enabled: !locked && model.helperConnected) { await $0.setProxyRunning(!running) }
+            toggle = add(running ? "关闭代理" : "开启代理", enabled: !locked && model.helperConnected) { await $0.setProxyRunning(!running) }
+            toggle.subtitle = model.signed && model.helperChecked && !model.helperConnected
+                ? model.phaseLabel : (running ? "已连接 · " + takeover : "未连接")
         }
         if let problem = library.error ?? model.error {
             let item = add(problem.count > 36 ? problem.prefix(36) + "…" : problem, enabled: true) { [showWindow] _ in showWindow() }
@@ -102,15 +105,15 @@ enum StatusIcon: CaseIterable {
 
         let nodes = NSMenu(); nodes.autoenablesItems = false
         let automatic = library.autoSelect.enabled
-        add("自动选择", to: nodes, enabled: !locked && !library.nodes.isEmpty, on: automatic) {
+        let auto = add("自动选择", to: nodes, enabled: !locked && !library.nodes.isEmpty, on: automatic) {
             var settings = $0.library.autoSelect; settings.enabled.toggle()
             await $0.setAutoSelect(settings)
         }
+        // Names the node automatic selection is using, instead of a second mark in the list.
+        if automatic, running, let chosen = model.autoSelectedNode { auto.subtitle = chosen }
         nodes.addItem(.separator())
         for node in library.nodes where model.nodeIsEnabled(node) {
-            let current = automatic ? model.autoSelectedNode == node.name : library.selectedNode == node.name
-            let item = add(node.name, to: nodes, enabled: !locked, on: current && !automatic) { await $0.chooseNode(node.name) }
-            if automatic && current { item.state = .mixed }
+            let item = add(node.name, to: nodes, enabled: !locked, on: !automatic && library.selectedNode == node.name) { await $0.chooseNode(node.name) }
             if let delay = model.delays[node.name] { item.badge = NSMenuItemBadge(string: delay) }
         }
         let nodesItem = NSMenuItem(title: "节点", action: nil, keyEquivalent: "")

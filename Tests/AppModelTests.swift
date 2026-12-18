@@ -328,17 +328,27 @@ private actor RotatingSubscription: SubscriptionFetching {
     await bar.model.refreshStatus()
     await choose("开启代理")
     try check(bar.helper.applied.count == 1 && bar.helper.applied[0].tunEnabled && !bar.helper.applied[0].systemProxyEnabled
-              && StatusIcon(bar.model) == .on && item("已连接 · TUN") != nil, "the menu turns on the last successful takeover")
+              && StatusIcon(bar.model) == .on && item("关闭代理")?.subtitle == "已连接 · TUN", "the menu turns on the last successful takeover")
     await choose("全局")
     try check(bar.model.mode == .global && item("全局")?.state == .on && item("规则")?.state == .off, "the menu switches the outbound mode")
     statusMenu.rebuild()
     let nodeMenu = statusMenu.menu.items.first { $0.title == "节点" }?.submenu
     try check(nodeMenu?.items.first { $0.title == "Node A" }?.state == .on && nodeMenu?.items.first { $0.title == "Node B" }?.state == .off,
               "the node submenu marks the selected node")
+    bar.helper.proxySnapshots = [
+        ProxySnapshot(name: "PROXY", type: "Selector", selected: ConfigurationBuilder.autoPolicy, members: [], alive: true),
+        ProxySnapshot(name: ConfigurationBuilder.autoPolicy, type: "URLTest", selected: "Node B", members: ["Node A", "Node B"], alive: true)]
+    await bar.model.setAutoSelect(AutoSelectSettings(enabled: true, candidateCount: 2))
+    statusMenu.rebuild()
+    let autoMenu = statusMenu.menu.items.first { $0.title == "节点" }?.submenu
+    try check(autoMenu?.items.first?.state == .on && autoMenu?.items.first?.subtitle == "Node B"
+              && autoMenu?.items.dropFirst().allSatisfy { $0.state == .off } == true,
+              "automatic selection names its current node and leaves the node list unmarked")
+    await bar.model.setAutoSelect(AutoSelectSettings(enabled: false))
     await choose("打开 ClairRoute")
     try check(windowsShown == 1, "the menu opens the main window")
     await choose("关闭代理")
-    try check(bar.helper.stops == 1 && StatusIcon(bar.model) == .off && item("未连接") != nil, "the menu turns the proxy off")
+    try check(bar.helper.stops == 1 && StatusIcon(bar.model) == .off && item("开启代理")?.subtitle == "未连接", "the menu turns the proxy off")
     try check(statusMenu.menu.items.last?.keyEquivalent == "q" && Set(StatusIcon.allCases.map { $0.image.tiffRepresentation }).count == 4,
               "the menu ends with Quit and every state has its own template icon")
 
